@@ -1,0 +1,15 @@
+{
+  "name": "저사양 호러 2 — 화이트 백룸",
+  "short_name": "저사양 호러 2",
+  "description": "낮길을 걷다 싱크홀에 빠져 도착한 하얀 백룸. 분전반 5개를 켜고 EXIT로 탈출하는 Three.js WebGL 1인칭 공포 게임 (ALPHA v1.0.0)",
+  "start_url": "./",
+  "scope": "./",
+  "display": "fullscreen",
+  "orientation": "any",
+  "background_color": "#e9e9e3",
+  "theme_color": "#131518",
+  "icons": [
+    { "src": "icon-192.png?v=1", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
+    { "src": "icon-512.png?v=1", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}
