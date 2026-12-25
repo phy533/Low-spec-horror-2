@@ -4,18 +4,18 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#0d0f12">
-<title>저사양 호러 2 — 화이트 백룸 (ALPHA v1.0.0)</title>
+<title>저사양 호러 2 — 화이트 백룸 (ALPHA v1.0.1)</title>
 <meta name="description" content="저사양 호러 2 — 화이트 백룸. 맑은 낮길을 걷다 싱크홀에 빠져 도착한 끝없이 하얀 백룸. 형광등이 윙윙거리는 새하얀 미로에서 분전반 5개를 켜고 EXIT로 탈출하라. 1편의 3D 괴물이 눈으로 보고 소리로 듣는다. Three.js WebGL 1인칭 공포 게임, Low-spec 시리즈.">
 <meta name="keywords" content="저사양 호러 2, 화이트 백룸, White Backrooms, 공포 게임, 3D 웹 게임, Three.js, 싱크홀, 분전반, 모바일 공포게임">
-<meta property="og:title" content="저사양 호러 2 — 화이트 백룸 (ALPHA v1.0.0)">
+<meta property="og:title" content="저사양 호러 2 — 화이트 백룸 (ALPHA v1.0.1)">
 <meta property="og:description" content="낮길을 걷다 싱크홀에 빠졌다. 눈을 뜨니 끝없이 하얀 백룸. 분전반 5개를 켜고 EXIT로 탈출하라.">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://phy533.github.io/Low-spec-horror-2/">
 <link rel="canonical" href="https://phy533.github.io/Low-spec-horror-2/">
-<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png?v=1">
-<link rel="apple-touch-icon" href="icon-192.png?v=1">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png?v=2">
+<link rel="apple-touch-icon" href="icon-192.png?v=2">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="stylesheet" href="css/style.css?v=1">
+<link rel="stylesheet" href="css/style.css?v=2">
 </head>
 <body>
 <div id="app">
@@ -93,7 +93,7 @@
   <!-- ======= 타이틀 화면 ======= -->
   <div id="titleScreen" class="screen">
     <div class="title-wrap">
-      <div class="title-badge">ALPHA v1.0.0</div>
+      <div class="title-badge">ALPHA v1.0.1</div>
       <h1 class="title-name">저사양 호러 2</h1>
       <p class="title-sub">화이트 백룸 — 분전반 5개를 켜고 EXIT로 탈출하라<small>새하얀 복도 · 윙윙거리는 형광등 · 눈으로 보고 소리로 듣는 괴물</small></p>
       <div class="title-btns">
@@ -163,6 +163,17 @@
     <div class="panel">
       <div class="panel-head"><span>업데이트 로그</span><button class="xbtn" id="btnLogClose" type="button" aria-label="닫기">✕</button></div>
       <div class="panel-body log-list">
+        <div class="log-item">
+          <div class="log-ver">ALPHA v1.0.1 <span class="log-date">2026-12-25</span></div>
+          <ul>
+            <li>도입부 「낮길」 <b>자동 걷기 컷신</b> — 게임 시작 후 조이스틱·키를 누르지 않아도 인도를 따라 저절로 앞으로 걸어가(약 3.2 m/s) 싱크홀 속으로 들어간다. 걷는 머리 흔들림·낮 인도 발소리 그대로</li>
+            <li>컷신 동안 이동 입력(조이스틱·WASD·달리기·웅크림) 잠금 · 조이스틱과 상태/조작 HUD는 숨겨 화면을 깔끔하게, 우상단 소리·설정·일시정지 버튼은 그대로 사용 가능 · 화면을 드래그하면 가볍게 둘러보기(도로 앞으로 부드럽게 돌아옴), 균열이 퍼지기 시작하면 시선이 자연스럽게 발밑으로 꺾인다</li>
+            <li>괴물 <b>밸런스 상향</b> — 추격 속도 3.55 → <b>4.45 m/s</b>(걷기 3.15보다 빠르고 달리기 5.25에 근접, 2.6m 이내에서 덮치기 가속 1.14배) · 순찰 1.22→1.6 · 수색 1.9→2.35</li>
+            <li>괴물 <b>시야·반응</b> — 감지 거리 서기·걷기 15.5→<b>19m</b>, 달리기 19.5→<b>23m</b>, 웅크림 8.5→<b>10.5m</b> · 시야각 확대(±57°→±66°, 달리기 ±68°→±74°, 웅크림 ±40°→±46°) · 근접 기척 1.65→<b>2.6m</b> · 반응(noticed) 0.3→<b>0.14초</b></li>
+            <li>괴물 <b>추격 지속·길찾기</b> — 추격 재경로 0.42→<b>0.22초</b> · 시야에서 놓쳐도 마지막 목격 지점까지 <b>5.8초</b> 추격 유지 · 눈에 보이면 경로 없이 곧장 추격 · 모서리를 돌아 사라지면 달려간 방향으로 5m씩 <b>최대 3번 더</b> 쫓아감 · 벽·기둥 모서리·좁은 입구에 막히면 즉시 재경로/경로 노드 넘김 · 잡힘 판정 1.12→<b>1.45m</b>(벽 너머 제외)</li>
+            <li>버전 <b>ALPHA v1.0.1</b> · PWA 캐시 <code>lsh2-v1.0.1</code></li>
+          </ul>
+        </div>
         <div class="log-item">
           <div class="log-ver">ALPHA v1.0.0 <span class="log-date">2026-12-25</span></div>
           <ul>
@@ -242,8 +253,8 @@ window.__LSH_LIBS__ = [
   ] }
 ];
 </script>
-<script src="js/audio.js?v=1"></script>
-<script src="js/game.js?v=1" onerror="window.__lshScriptError=true"></script>
+<script src="js/audio.js?v=2"></script>
+<script src="js/game.js?v=2" onerror="window.__lshScriptError=true"></script>
 <script>
 (function () {
   var boot = document.getElementById('boot');

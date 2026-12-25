@@ -1,5 +1,5 @@
 /* =====================================================
-   저사양 호러 2 — 화이트 백룸 · ALPHA v1.0.0
+   저사양 호러 2 — 화이트 백룸 · ALPHA v1.0.1
    Three.js WebGL 1인칭 공포: 낮길 → 싱크홀 → 하얀 백룸 탈출
    ===================================================== */
 (function () {
@@ -24,13 +24,17 @@ const dom = {};
 ].forEach(function (id) { dom[id] = $(id); });
 
 /* ---------------- 상수 ---------------- */
-const VERSION = 'ALPHA v1.0.0';
+const VERSION = 'ALPHA v1.0.1';
 const TILE = 3, COLS = 25, ROWS = 17, W = COLS * TILE, D = ROWS * TILE, WALL_H = 3.1;   // 75m × 51m
 const CEIL_Y = WALL_H;
 const PLAYER_R = 0.36, EYE_H = 1.58, EYE_CROUCH = 0.95;
 const WALK = 3.15, RUN = 5.25, CROUCH_SPD = 1.72;
 const STAM_MAX = 100, STAM_DRAIN = 16, STAM_REGEN = 13;
-const STALK_R = 0.33, STALK_PATROL = 1.22, STALK_SEARCH = 1.9, STALK_CHASE = 3.55;
+const STALK_R = 0.28, STALK_PATROL = 1.6, STALK_SEARCH = 2.35, STALK_CHASE = 4.45;
+const STALK_REPATH = 0.22;           // 추격 중 재경로 간격(초)
+const STALK_CHASE_MEMORY = 5.8;      // 시야에서 놓친 뒤에도 추격을 유지하는 시간(초)
+const STALK_LUNGE_DIST = 2.6, STALK_LUNGE_MUL = 1.14;   // 근거리 덮치기 가속
+const STALK_GUESS_MAX = 3, STALK_GUESS_STEP = 5.0;     // 모서리 추격 — 마지막 목격 지점에서 달려간 방향으로 더 쫓아가 본다
 const GS = 0.5, GW = Math.round(W / GS), GH = Math.round(D / GS);
 const BREAKER_TOTAL = 5;
 const SPAWN = { x: 12 * TILE + 1.5, z: 14 * TILE + 1.5, yaw: 0 };   // 남쪽 중앙 복도 (37.5, 43.5) 북쪽(EXIT)을 바라봄
@@ -39,15 +43,17 @@ const GRACE_T = 9.0;               // 시작 직후 괴물이 플레이어를 �
 const JUMP_FALLBACK_DUR = 2.6;     // 점프스케어 비명 길이(2.60초)
 const PIXEL_RATIO_MAX = 1.15, PIXEL_RATIO_LOW = 0.85;
 const STREET_TRIGGER_Z = -9.0;     // 낮길에서 이 z 아래로 걸으면 싱크홀 시작
+const AUTO_WALK_SPD = 3.2;         // 낮길 인트로 자동 걷기 속도 (m/s)
+const AUTO_WALK_RAMP = 0.55;       // 자동 걷기 출발 램프(초)
 
 /* 소음 반경(m) — 괴물은 눈(시야)으로 보고, 소리(청각)도 듣는다 */
 const NOISE = { IDLE: 0, CROUCH: 1.5, WALK: 5.5, RUN: 12.5, BREAKER: 14.0, LOCKED: 8.0, EXIT: 11.0 };
-const CATCH_DIST = 1.12, NEAR_SENSE = 1.65;
+const CATCH_DIST = 1.45, NEAR_SENSE = 2.6;
 // 시야(눈 감지): 자세별 감지 거리 / 시야 반각(rad)
 const SIGHT = {
-  crouch: { range: 8.5, half: 0.70 },
-  walk: { range: 15.5, half: 1.00 },
-  run: { range: 19.5, half: 1.18 }
+  crouch: { range: 10.5, half: 0.80 },
+  walk: { range: 19.0, half: 1.15 },
+  run: { range: 23.0, half: 1.30 }
 };
 
 const INTRO_LINES = [
@@ -127,7 +133,7 @@ const S = {
   grace: 0, spotted: 0, chaseRoarT: -99,
   sinkT: 0, wakeT: 0, blackT: 0, holeR: 0, wakeDone: false,
   powerFlickT: 0, powerFlickPos: { x: 0, z: 0 }, chimeAt: -1,
-  introOn: false, introIdx: 0, introT: 0,
+  introOn: false, introIdx: 0, introT: 0, autoT: 0,
   noise: { last: null },
   danger: 0, shake: 0, hbT: 0, sinkShake: 0,
   interact: null,
@@ -144,7 +150,8 @@ const player = {
 };
 
 const stalker = {
-  x: 50, z: 20, yaw: Math.PI, state: 'patrol', phase: 0, moving: false, seeing: false,
+  x: 50, z: 20, yaw: Math.PI, state: 'patrol', phase: 0, moving: false, seeing: false, stuckT: 0,
+  lastDirX: 0, lastDirZ: 0, guessN: 0,
   path: [], waitT: 1, waitMax: 1, scanBase: 0, repathT: 0, lostT: 0, alertT: 0, heardT: -99, heardLabel: '',
   lastKnown: { x: 50, z: 20 }, soundPos: { x: 50, z: 20 }, stepAcc: 0, searchPhase: 'go', searchT: 0, scanDur: 3, frozen: false,
   model: null, legL: null, legR: null, kneeL: null, kneeR: null, armL: null, armR: null, head: null, body: null, upper: null,
@@ -1765,7 +1772,7 @@ function endIntro() {
    게임 시작 · 리셋
    ===================================================== */
 const fxCache = { dOp: -1, dOn: false, nOp: -1, pOk: null };
-const hudCache = { brk: -1, sta: -1, noise: -1, prompt: null, actShow: null, actCls: '', actLabel: '', run: null, crouch: null };
+const hudCache = { brk: -1, sta: -1, noise: -1, prompt: null, actShow: null, actCls: '', actLabel: '', run: null, crouch: null, cut: null };
 
 function resetRun() {
   S.elapsed = 0; S.breakers = 0; S.exitUnlocked = false;
@@ -1775,7 +1782,7 @@ function resetRun() {
   S.crack1 = false; S.crack2 = false; S.spawnAcc = 0; S.sinkPos = { x: 0, z: 0 };
   S.powerFlickT = 0; S.chimeAt = -1;
   S.danger = 0; S.shake = 0; S.hbT = 0; S.sinkShake = 0;
-  S.interact = null; S.jumpT = 0; S.jumpDur = JUMP_FALLBACK_DUR;
+  S.interact = null; S.jumpT = 0; S.jumpDur = JUMP_FALLBACK_DUR; S.autoT = 0;
   S.noise.last = null;
   S.dev.frozen = false; S.dev.hudT = 0; S.dev.brkCycle = 0; S.dev.noDanger = false;
   for (let i = 0; i < breakers.length; i++) {
@@ -1785,7 +1792,7 @@ function resetRun() {
   }
   refreshExitVisuals();
   fxCache.dOp = -1; fxCache.dOn = false; fxCache.nOp = -1; fxCache.pOk = null;
-  hudCache.brk = -1; hudCache.sta = -1; hudCache.noise = -1; hudCache.prompt = null; hudCache.actShow = null; hudCache.actCls = ''; hudCache.actLabel = ''; hudCache.run = null; hudCache.crouch = null;
+  hudCache.brk = -1; hudCache.sta = -1; hudCache.noise = -1; hudCache.prompt = null; hudCache.actShow = null; hudCache.actCls = ''; hudCache.actLabel = ''; hudCache.run = null; hudCache.crouch = null; hudCache.cut = null;
   if (debrisIM) hideDebris();
   if (jumpFace) jumpFace.visible = false;
   if (jumpLight) { jumpLight.intensity = 0; jumpLight.visible = false; }
@@ -1803,7 +1810,7 @@ function startGame() {
   [dom.titleScreen, dom.overScreen, dom.clearScreen, dom.pauseModal, dom.settingsModal, dom.logModal].forEach(function (e) { e.classList.add('hidden'); });
   dom.hud.classList.remove('off');
   // ---- 낮길 시작 ----
-  S.phase = 'street';
+  S.phase = 'street'; S.autoT = 0;
   player.x = ST.startX; player.z = ST.startZ; player.yaw = 0; player.pitch = 0; player.roll = 0; player.y = EYE_H;
   player.bobT = 0; player.stepAcc = 0; S.camH = EYE_H;
   holeGroup.position.set(0, 0, 0);
@@ -1946,9 +1953,42 @@ function applyLook(dx, dy) {
   const k = 0.0031 * S.sens;
   player.yaw -= dx * k;
   player.pitch = clamp(player.pitch - dy * k * 0.9, -1.15, 1.15);
+  if (S.phase === 'street') {
+    // 인트로 자동 걷기 중에는 가벼운 둘러보기만 — 시선이 한참 벗어나지 않게 제한
+    player.yaw = clamp(player.yaw, -0.6, 0.6);
+    player.pitch = clamp(player.pitch, -0.55, 0.35);
+  }
+}
+
+/* 낮길 인트로 컷신 — 입력 없이 인도를 따라 싱크홀까지 자동으로 걸어간다 */
+function updateStreetAuto(dt) {
+  const p = player;
+  S.autoT += dt;
+  S.running = false; S.runToggle = false; S.crouch = false;
+  S.camH = damp(S.camH, EYE_H, 10, dt);
+  const ramp = easeInOut(S.autoT / AUTO_WALK_RAMP);
+  const spd = AUTO_WALK_SPD * (0.5 + 0.5 * ramp);   // 1.6 → 3.2 m/s, 자연스럽게 출발
+  const ox = p.x, oz = p.z;
+  p.z = clamp(p.z - spd * dt, ST.boundZ[0], ST.boundZ[1]);
+  p.x = damp(p.x, ST.startX, 2.4, dt);              // 인도 한가운데로 부드럽게
+  const moved = Math.hypot(p.x - ox, p.z - oz);
+  if (moved > 0.0004) {
+    p.bobT += moved * 2.8;
+    p.stepAcc += moved;
+    if (p.stepAcc >= 1.42) { p.stepAcc = 0; A.footstep(false, false, true); }
+    S.moving = true;
+  } else S.moving = false;
+  // 시점: 손으로 드래그하지 않으면 도로 쪽 앞을 부드럽게 바라보고, 싱크홀이 가까워지면 살짝 아래로
+  if (look.id === null) {
+    const near = easeInOut((STREET_TRIGGER_Z + 3.4 - p.z) / 3.4);
+    p.yaw = damp(p.yaw, 0, 2.0, dt);
+    p.pitch = damp(p.pitch, -0.02 - 0.24 * near, 2.8, dt);
+  }
+  if (p.z <= STREET_TRIGGER_Z) beginSinkhole();
 }
 
 function updatePlayer(dt, onStreet) {
+  if (onStreet) { updateStreetAuto(dt); return; }
   const p = player;
   let mx = input.moveX, my = input.moveY;
   if (KB.KeyW || KB.ArrowUp) my += 1;
@@ -2038,7 +2078,8 @@ function resetStalker() {
   st.state = 'patrol'; st.path = []; st.waitT = 1.3 + Math.random() * 1.2; st.waitMax = st.waitT;
   st.scanBase = st.yaw; st.repathT = 0; st.lostT = 0; st.alertT = 0; st.heardT = -99; st.heardLabel = ''; st.frozen = S.dev.frozen;
   st.lastKnown = { x: st.x, z: st.z }; st.soundPos = { x: st.x, z: st.z };
-  st.seeing = false; st.phase = 0; st.moving = false; st.stepAcc = 0; st.searchPhase = 'go'; st.searchT = 0; st.scanDur = 3;
+  st.seeing = false; st.phase = 0; st.moving = false; st.stepAcc = 0; st.searchPhase = 'go'; st.searchT = 0; st.scanDur = 3; st.stuckT = 0;
+  st.guessN = 0; st.lastDirX = 0; st.lastDirZ = 0;
   if (st.model) st.model.visible = true;
 }
 
@@ -2076,10 +2117,10 @@ function emitSound(x, z, radius, label) {
   if (st.state === 'chase') {
     st.repathT = 0;
   } else if (st.state === 'noticed') {
-    st.alertT = Math.max(st.alertT, 0.16); st.repathT = 0;
+    st.alertT = Math.max(st.alertT, 0.08); st.repathT = 0;
   } else {
     const wasSearch = st.state === 'search';
-    st.state = 'noticed'; st.alertT = wasSearch ? 0.14 : 0.26; st.path = []; st.waitT = 0; st.repathT = 0;
+    st.state = 'noticed'; st.alertT = wasSearch ? 0.06 : 0.12; st.path = []; st.waitT = 0; st.repathT = 0;
     A.sting(); vibrate(30);
   }
 }
@@ -2100,7 +2141,7 @@ function canSeePlayer(st) {
 }
 
 function noticePlayer(st) {
-  st.state = 'noticed'; st.alertT = 0.3; st.path = []; st.waitT = 0; st.repathT = 0; st.lostT = 0;
+  st.state = 'noticed'; st.alertT = 0.14; st.path = []; st.waitT = 0; st.repathT = 0; st.lostT = 0; st.stuckT = 0; st.guessN = 0;
   st.lastKnown.x = player.x; st.lastKnown.z = player.z;
   st.soundPos.x = player.x; st.soundPos.z = player.z;
   S.spotted++;
@@ -2123,15 +2164,17 @@ function updateStalker(dt) {
 
   if (S.grace > 0) S.grace = Math.max(0, S.grace - dt);
 
-  // 접촉
-  if (dist < CATCH_DIST) {
+  // 접촉 — 벽·기둥이 사이에 막고 있지 않으면 잡힌다 (바닥이 같은 rooms 단계)
+  if (dist < CATCH_DIST && lineFree(st.x, st.z, p.x, p.z)) {
     if (!S.dev.god && S.grace <= 0) { triggerJumpscare(); return; }
   }
   if (st.seeing) {
     st.lastKnown.x = p.x; st.lastKnown.z = p.z;
+    if (S.moving) { st.lastDirX = -Math.sin(p.yaw); st.lastDirZ = -Math.cos(p.yaw); }
+    st.guessN = 0;
     if (st.state === 'patrol' || st.state === 'search') noticePlayer(st);
     else if (st.state === 'chase') st.lostT = 0;
-    else if (st.state === 'noticed' && dist < NEAR_SENSE) st.alertT = Math.min(st.alertT, 0.12);
+    else if (st.state === 'noticed' && dist < NEAR_SENSE) st.alertT = Math.min(st.alertT, 0.06);
   } else if (dist < NEAR_SENSE && st.state !== 'chase' && st.state !== 'noticed') {
     // 가까이 지나가면 눈이 마주치지 않아도 기척을 느낀다 (벽 너머는 제외)
     if (lineFree(st.x, st.z, p.x, p.z)) noticePlayer(st);
@@ -2139,21 +2182,39 @@ function updateStalker(dt) {
 
   if (st.alertT > 0) {
     st.alertT -= dt;
-    if (st.alertT <= 0 && st.state === 'noticed') { st.state = 'chase'; st.lostT = 0; st.repathT = 0; onChaseStart(); }
+    if (st.alertT <= 0 && st.state === 'noticed') { st.state = 'chase'; st.lostT = 0; st.repathT = 0; st.stuckT = 0; onChaseStart(); }
   }
 
   if (st.state === 'noticed') {
     const tx = st.lastKnown.x - st.x, tz = st.lastKnown.z - st.z;
-    st.yaw = turnToward(st.yaw, Math.atan2(-tx, -tz), dt * 7.5);
+    st.yaw = turnToward(st.yaw, Math.atan2(-tx, -tz), dt * 10);
   } else if (st.state === 'chase') {
     st.lostT += dt;
     const dT = Math.hypot(st.lastKnown.x - st.x, st.lastKnown.z - st.z);
-    if (st.lostT > 4.6 || (st.path.length === 0 && dT < 0.95 && st.lostT > 0.65)) enterSearch(st);
-    else {
+    if (st.lostT > STALK_CHASE_MEMORY) enterSearch(st);
+    else if (!st.seeing && st.path.length === 0 && dT < 0.95) {
+      // 마지막 목격 지점에 도착했는데 안 보이면 — 플레이어가 달려간 방향으로 더 쫓아가 본다 (모서리를 돌아 사라져도 계속 추격)
+      let guessed = false;
+      if (st.lostT > 0.3 && st.guessN < STALK_GUESS_MAX) {
+        const dlen = Math.hypot(st.lastDirX, st.lastDirZ);
+        if (dlen > 0.1) {
+          const gx = clamp(st.lastKnown.x + st.lastDirX / dlen * STALK_GUESS_STEP, 0.6, W - 0.6);
+          const gz = clamp(st.lastKnown.z + st.lastDirZ / dlen * STALK_GUESS_STEP, 0.6, D - 0.6);
+          if (Math.hypot(gx - st.x, gz - st.z) > 0.9) {
+            st.guessN++;
+            st.lastKnown.x = gx; st.lastKnown.z = gz;
+            st.path = findPath(st.x, st.z, gx, gz);
+            st.repathT = STALK_REPATH;
+            guessed = true;
+          }
+        }
+      }
+      if (!guessed) enterSearch(st);
+    } else {
       st.repathT -= dt;
       if (st.repathT <= 0) {
         st.path = findPath(st.x, st.z, st.lastKnown.x, st.lastKnown.z);
-        st.repathT = 0.42;
+        st.repathT = STALK_REPATH;
       }
     }
   } else if (st.state === 'search') {
@@ -2178,18 +2239,25 @@ function updateStalker(dt) {
   }
 
   // ---- 이동 ----
-  if (st.state !== 'noticed' && !(st.state === 'search' && st.searchPhase === 'look') && st.waitT <= 0 && st.path.length) {
-    const spd = st.state === 'chase' ? STALK_CHASE : st.state === 'search' ? STALK_SEARCH : STALK_PATROL;
-    const tgt = st.path[0];
-    let mx = tgt[0] - st.x, mz = tgt[1] - st.z;
+  // 추격 중 눈에 보이면 경로를 따지지 않고 플레이어를 곧장 덮친다
+  const direct = (st.state === 'chase' && st.seeing);
+  if (st.state !== 'noticed' && !(st.state === 'search' && st.searchPhase === 'look') && st.waitT <= 0 && (st.path.length || direct)) {
+    const spdBase = st.state === 'chase' ? STALK_CHASE : st.state === 'search' ? STALK_SEARCH : STALK_PATROL;
+    let spd = spdBase;
+    if (st.state === 'chase' && dist < STALK_LUNGE_DIST && lineFree(st.x, st.z, p.x, p.z)) spd *= STALK_LUNGE_MUL;
+    const tx = direct ? p.x : st.path[0][0], tz = direct ? p.z : st.path[0][1];
+    let mx = tx - st.x, mz = tz - st.z;
     const d = Math.hypot(mx, mz);
-    if (d < 0.24) { st.path.shift(); }
-    else {
+    if (!direct && d < 0.24) { st.path.shift(); }
+    else if (d > 0.02) {
       mx /= d; mz /= d;
-      st.x += mx * spd * dt; st.z += mz * spd * dt;
+      const ox = st.x, oz = st.z, want = spd * dt;
+      const res = resolveCollision(st.x + mx * spd * dt, st.z + mz * spd * dt, STALK_R);
+      st.x = res.x; st.z = res.z;
+      const prog = Math.hypot(st.x - ox, st.z - oz);
       st.moving = true;
       const ty = Math.atan2(-mx, -mz);
-      st.yaw = turnToward(st.yaw, ty, dt * (st.state === 'chase' ? 9 : 5));
+      st.yaw = turnToward(st.yaw, ty, dt * (st.state === 'chase' ? 11 : 5.5));
       st.phase += dt * spd * 2.35;
       st.stepAcc += spd * dt;
       if (st.stepAcc > 1.45) {
@@ -2197,6 +2265,19 @@ function updateStalker(dt) {
         const sv = 1 - dist / 12;
         if (sv > 0.05) A.stalkerStep(sv * (st.state === 'chase' ? 1.0 : 0.55));
       }
+      // 막힘 감지 — 벽·기둥 모서리나 좁은 입구에 끼이면 즉시 재경로·경로 노드 넘기기
+      if (prog < want * 0.35) {
+        st.stuckT += dt;
+        if (st.stuckT > 0.22 && st.state === 'chase') st.repathT = 0;
+        if (st.stuckT > 0.42) {
+          if (!direct && st.path.length > 1) st.path.shift();
+          if (prog < want * 0.12) {
+            const c = nearestFreeCell(st.x, st.z);
+            if (c) { st.x = c[0] * GS + GS / 2; st.z = c[1] * GS + GS / 2; st.path = []; }
+          }
+          st.repathT = 0; st.stuckT = 0;
+        }
+      } else st.stuckT = 0;
     }
   }
 }
@@ -2205,14 +2286,14 @@ function updateStalker(dt) {
    상호작용 — 분전반 5개 · EXIT
    ===================================================== */
 function toggleRun() {
-  if (S.screen !== 'playing') return;
+  if (S.screen !== 'playing' || S.phase !== 'rooms') return;
   if (S.crouch) S.crouch = false;
   S.runToggle = !S.runToggle;
   if (S.runToggle && S.stamina <= 0.5) S.runToggle = false;
   if (S.runToggle) S.running = true;
 }
 function toggleCrouch() {
-  if (S.screen !== 'playing') return;
+  if (S.screen !== 'playing' || S.phase !== 'rooms') return;
   S.crouch = !S.crouch;
   if (S.crouch) { S.runToggle = false; S.running = false; }
 }
@@ -2371,6 +2452,9 @@ function updateDanger(dt) {
 
 const NOISE_META = [['🔇', '정지'], ['🤫', '웅크림'], ['🔈', '걷기'], ['🔊', '달리기']];
 function updateHUD() {
+  // 도입부 컷신(낮길 자동 걷기 → 싱크홀 → 추락 → 암전 → 눈뜸): 이동·상태 HUD는 숨기고 우상단(소리·설정·일시정지)만 남긴다
+  const cut = (S.phase === 'street' || S.phase === 'sinkhole' || S.phase === 'fall' || S.phase === 'blackout' || S.phase === 'wake');
+  if (hudCache.cut !== cut) { hudCache.cut = cut; dom.hud.classList.toggle('cut', cut); }
   if (hudCache.brk !== S.breakers) {
     hudCache.brk = S.breakers;
     dom.brkVal.textContent = S.breakers + '/' + BREAKER_TOTAL;
@@ -2858,7 +2942,7 @@ function bindInput() {
     input.moveX = nx; input.moveY = ny;
   }
   joy.addEventListener('pointerdown', function (e) {
-    if (S.screen !== 'playing' || (S.phase !== 'street' && S.phase !== 'rooms')) return;
+    if (S.screen !== 'playing' || S.phase !== 'rooms') return;
     e.preventDefault(); e.stopPropagation();
     if (input.joyId !== null) return;
     input.joyId = e.pointerId;
@@ -3271,11 +3355,11 @@ window.__LSH = {
       const st = stalker; st.x = x; st.z = z;
       if (yaw != null) st.yaw = yaw;
       if (state) st.state = state;
-      st.path = []; st.waitT = 0; st.repathT = 0; st.alertT = 0; st.lostT = 0; st.seeing = false; st.moving = false;
+      st.path = []; st.waitT = 0; st.repathT = 0; st.alertT = 0; st.lostT = 0; st.seeing = false; st.moving = false; st.stuckT = 0; st.guessN = 0;
       st.lastKnown = { x: x, z: z }; st.soundPos = { x: x, z: z };
     },
     forceChase: function () {
-      const st = stalker; st.state = 'chase'; st.alertT = 0; st.lostT = 0; st.repathT = 0;
+      const st = stalker; st.state = 'chase'; st.alertT = 0; st.lostT = 0; st.repathT = 0; st.stuckT = 0; st.guessN = 0;
       st.lastKnown = { x: player.x, z: player.z };
     },
     forceNotice: function () { noticePlayer(stalker); },

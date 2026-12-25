@@ -1,5 +1,5 @@
 /* =====================================================
-   저사양 호러 2 — 화이트 백룸 · ALPHA v1.0.0
+   저사양 호러 2 — 화이트 백룸 · ALPHA v1.0.1
    ===================================================== */
 :root {
   --acc: #ffd75e;
@@ -79,6 +79,9 @@ button { font-family: inherit; cursor: pointer; color: var(--ink); }
 
 /* ---------------- HUD ---------------- */
 #hud { position: absolute; inset: 0; z-index: 10; pointer-events: none; transition: opacity .25s; }
+/* 낮길 인트로 컷신 — 이동·상태 HUD는 숨기고 우상단(소리·설정·일시정지)만 남긴다 */
+#hud .hud-tl, #hud #joy, #hud .hud-br, #hud #crosshair, #hud #prompt { transition: opacity .3s ease, visibility .3s; }
+#hud.cut .hud-tl, #hud.cut #joy, #hud.cut .hud-br, #hud.cut #crosshair, #hud.cut #prompt { opacity: 0; visibility: hidden; pointer-events: none; }
 .hud-tl {
   position: absolute; left: calc(10px + var(--safe-l)); top: calc(8px + var(--safe-t));
   display: flex; flex-direction: column; gap: 5px; align-items: flex-start;
